@@ -275,6 +275,132 @@ describe('Repositórios de organizations (integração)', () => {
     });
   });
 
+  describe('listActiveByOrganization com filtros', () => {
+    async function setup() {
+      const ana = await createUser('sub-ana');
+      const acme = await createOrganizationWithOwner('acme', ana.id);
+      const make = async (
+        name: string,
+        email: string,
+        day: number,
+        roleId = acme.roleIds.MEMBER,
+      ) => {
+        const user = await prisma.user.create({
+          data: { cognitoSub: `sub-${name}`, name, email },
+        });
+        await addMembership(
+          acme.id,
+          user.id,
+          roleId,
+          new Date(`2026-02-0${day}T00:00:00Z`),
+        );
+        return user.id;
+      };
+      return { ana, acme, make };
+    }
+
+    it('busca por nome ou e-mail sem diferenciar maiúsculas de minúsculas', async () => {
+      const { acme, make } = await setup();
+      const marta = await make('Marta Lima', 'marta@example.com', 2);
+      const joao = await make('João', 'JOAO.LIMA@Example.com', 3);
+
+      const byName = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        search: 'MARTA',
+      });
+      const byEmail = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        search: 'joao.lima',
+      });
+      const both = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        search: 'lima',
+      });
+
+      expect(byName.items.map((m) => m.userId)).toEqual([marta]);
+      expect(byEmail.items.map((m) => m.userId)).toEqual([joao]);
+      expect(both.items.map((m) => m.userId)).toEqual([marta, joao]);
+    });
+
+    it('% _ e \\ da busca valem como texto, não como curinga', async () => {
+      const { acme, make } = await setup();
+      await make('Ana 100%', 'cem@example.com', 2);
+      await make('Bia', 'bia_x@example.com', 3);
+      await make('Caio', 'caio@example.com', 4);
+
+      const percent = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        search: '100%',
+      });
+      const underscore = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        search: 'a_x',
+      });
+      const wildcardOnly = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        search: '%',
+      });
+      const backslash = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        search: '\\',
+      });
+
+      expect(percent.items).toHaveLength(1);
+      expect(underscore.items).toHaveLength(1);
+      expect(wildcardOnly.items).toHaveLength(1);
+      expect(backslash.items).toHaveLength(0);
+    });
+
+    it('filtra por papel e combina com a busca, sem membros removidos', async () => {
+      const { ana, acme, make } = await setup();
+      const other = await make('Bruno', 'bruno@example.com', 2);
+      const removedId = await make('Bruna', 'bruna@example.com', 3);
+      await prisma.membership.updateMany({
+        where: { userId: removedId },
+        data: { status: 'REMOVED' },
+      });
+
+      const owners = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        roleId: acme.roleIds.OWNER,
+      });
+      const combined = await memberships.listActiveByOrganization(acme.id, {
+        first: 10,
+        roleId: acme.roleIds.MEMBER,
+        search: 'bru',
+      });
+
+      expect(owners.items.map((m) => m.userId)).toEqual([ana.id]);
+      expect(combined.items.map((m) => m.userId)).toEqual([other]);
+    });
+
+    it('pagina com cursor dentro do filtro', async () => {
+      const { acme, make } = await setup();
+      const ids = [
+        await make('Xavier 1', 'x1@example.com', 2),
+        await make('Xavier 2', 'x2@example.com', 3),
+        await make('Xavier 3', 'x3@example.com', 4),
+      ];
+
+      const first = await memberships.listActiveByOrganization(acme.id, {
+        first: 2,
+        search: 'xavier',
+      });
+      const last = first.items.at(-1)!;
+      const second = await memberships.listActiveByOrganization(acme.id, {
+        first: 2,
+        search: 'xavier',
+        after: { createdAt: last.createdAt, id: last.id },
+      });
+
+      expect(first.hasNextPage).toBe(true);
+      expect(second.hasNextPage).toBe(false);
+      expect([...first.items, ...second.items].map((m) => m.userId)).toEqual(
+        ids,
+      );
+    });
+  });
+
   describe('remove', () => {
     it('marca como REMOVED sem apagar a linha', async () => {
       const ana = await createUser('sub-ana');
