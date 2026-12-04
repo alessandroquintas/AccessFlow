@@ -4,6 +4,8 @@ import { UserInactiveError } from '../../domain/errors/user-inactive.error';
 import { UserRepository } from '../../domain/repositories/user.repository';
 import { EmailNotVerifiedError } from '../errors/email-not-verified.error';
 import { InvalidAccessTokenError } from '../errors/invalid-access-token.error';
+import { DomainError } from '@/shared/domain/errors/domain.error';
+import { LoggerPort } from '@/shared/application/ports/logger.port';
 import { IdentityProfilePort } from '../ports/identity-profile.port';
 
 export interface ProvisionUserInput {
@@ -16,11 +18,16 @@ export class ProvisionUserUseCase {
   constructor(
     private readonly users: UserRepository,
     private readonly identityProfile: IdentityProfilePort,
+    private readonly logger: LoggerPort,
   ) {}
 
   async execute(input: ProvisionUserInput): Promise<User> {
     const existing = await this.users.findByCognitoSub(input.cognitoSub);
-    if (existing) return this.ensureActive(existing);
+    if (existing) {
+      const user = this.ensureActive(existing);
+      await this.syncEmail(user, input);
+      return user;
+    }
 
     const profile = await this.identityProfile.getProfile(input.accessToken);
 
@@ -52,6 +59,31 @@ export class ProvisionUserUseCase {
       }
 
       return this.ensureActive(created);
+    }
+  }
+
+  /**
+   * O e-mail é do provedor de identidade: se mudou desde o último
+   * provisionamento, o perfil local o acompanha. Só vale e-mail verificado e
+   * do mesmo `sub`. É por conveniência: se o provedor falhar, o perfil que já
+   * existe volta como estava (a falha vai para o log, sem dados pessoais).
+   */
+  private async syncEmail(
+    user: User,
+    input: ProvisionUserInput,
+  ): Promise<void> {
+    try {
+      const profile = await this.identityProfile.getProfile(input.accessToken);
+
+      if (profile.sub !== input.cognitoSub || !profile.emailVerified) return;
+      if (!user.changeEmail(profile.email)) return;
+
+      await this.users.save(user);
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      this.logger.warn(
+        `Sincronia do e-mail ignorada: ${error.code} (usuário ${user.id}).`,
+      );
     }
   }
 

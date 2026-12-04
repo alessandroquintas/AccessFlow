@@ -103,4 +103,13 @@ export class User {
       updatedAt: now,
     };
   }
+
+  /** Troca o e-mail (a fonte é o provedor de identidade). Devolve se mudou. */
+  changeEmail(email: string, now: Date = new Date()): boolean {
+    const next = Email.create(email);
+    if (next.equals(this.props.email)) return false;
+
+    this.props = { ...this.props, email: next, updatedAt: now };
+    return true;
+  }
 }

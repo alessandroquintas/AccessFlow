@@ -64,13 +64,13 @@ export class PrismaUserRepository extends UserRepository {
   async save(user: User): Promise<void> {
     // Só o que a entidade permite alterar: regravar os outros campos
     // desfaria mudanças concorrentes, como uma desativação.
-    const { id, name, updatedAt } = PrismaUserMapper.toPersistence(user);
+    const { id, name, email, updatedAt } = PrismaUserMapper.toPersistence(user);
 
     await this.clients.current().user.update({
       where: {
         id,
       },
-      data: { name, updatedAt },
+      data: { name, email, updatedAt },
     });
   }
 }

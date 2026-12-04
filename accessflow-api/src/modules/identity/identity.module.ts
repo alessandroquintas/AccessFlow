@@ -1,4 +1,7 @@
 import { PrismaModule } from '@/shared/infrastructure/database/prisma.module';
+import { RequestContextModule } from '@/shared/infrastructure/request-context/request-context.module';
+import { RequestContextPort } from '@/shared/application/ports/request-context.port';
+import { NestLogger } from '@/shared/infrastructure/logging/nest-logger';
 import { Module } from '@nestjs/common';
 import { UserRepository } from './domain/repositories/user.repository';
 import { PrismaUserRepository } from './infrastructure/persistence/prisma-user.repository';
@@ -21,7 +24,7 @@ import { CognitoMachineTokenVerifier } from './infrastructure/cognito/cognito-ma
 import { MachineAuthGuard } from './presentation/auth/guards/machine-auth.guard';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, RequestContextModule],
   providers: [
     { provide: UserRepository, useClass: PrismaUserRepository },
     {
@@ -57,9 +60,17 @@ import { MachineAuthGuard } from './presentation/auth/guards/machine-auth.guard'
     },
     {
       provide: ProvisionUserUseCase,
-      inject: [UserRepository, IdentityProfilePort],
-      useFactory: (users: UserRepository, profile: IdentityProfilePort) =>
-        new ProvisionUserUseCase(users, profile),
+      inject: [UserRepository, IdentityProfilePort, RequestContextPort],
+      useFactory: (
+        users: UserRepository,
+        profile: IdentityProfilePort,
+        requestContext: RequestContextPort,
+      ) =>
+        new ProvisionUserUseCase(
+          users,
+          profile,
+          new NestLogger('ProvisionUser', requestContext),
+        ),
     },
     {
       provide: GetUsersByIdsUseCase,
