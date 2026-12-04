@@ -140,6 +140,35 @@ export class PrismaInvitationRepository extends InvitationRepository {
     };
   }
 
+  async countPendingByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>> {
+    if (organizationIds.length === 0) return new Map();
+
+    const groups = await this.clients.current().invitation.groupBy({
+      by: ['organizationId'],
+      where: {
+        organizationId: { in: organizationIds },
+        status: PrismaInvitationStatus.PENDING,
+      },
+      _count: { _all: true },
+    });
+    return new Map(
+      groups.map((group) => [group.organizationId, group._count._all]),
+    );
+  }
+
+  async countPendingByRole(
+    organizationId: string,
+  ): Promise<Map<string, number>> {
+    const groups = await this.clients.current().invitation.groupBy({
+      by: ['roleId'],
+      where: { organizationId, status: PrismaInvitationStatus.PENDING },
+      _count: { _all: true },
+    });
+    return new Map(groups.map((group) => [group.roleId, group._count._all]));
+  }
+
   async listPendingByEmail(email: string, now: Date): Promise<Invitation[]> {
     const records = await this.clients.current().invitation.findMany({
       where: {

@@ -15,12 +15,15 @@ export class OrganizationPermissionType {
   })
   isSystem!: boolean;
 
-  static from({
-    key,
-    description,
-    isSystem,
-  }: OrganizationPermissionEntry): OrganizationPermissionType {
+  /** Não exposto: a organização, para contar os papéis no PermissionsResolver. */
+  organizationId!: string;
+
+  static from(
+    { key, description, isSystem }: OrganizationPermissionEntry,
+    organizationId: string,
+  ): OrganizationPermissionType {
     const type = new OrganizationPermissionType();
+    type.organizationId = organizationId;
     type.key = key;
     type.description = description;
     type.isSystem = isSystem;

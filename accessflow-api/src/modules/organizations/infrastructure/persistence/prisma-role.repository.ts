@@ -116,6 +116,22 @@ export class PrismaRoleRepository extends RoleRepository {
     return inUse;
   }
 
+  async countGrantingByPermission(
+    organizationId: string,
+  ): Promise<Map<string, number>> {
+    const rows = await this.clients.current().$queryRaw<
+      { key: string; count: bigint }[]
+    >`
+      SELECT rp.permission_key AS key, count(*) AS count
+      FROM role_permissions rp
+      JOIN roles r ON r.id = rp.role_id
+      WHERE r.organization_id = ${organizationId}::uuid
+        AND r.deleted_at IS NULL
+        AND r.system_key IS DISTINCT FROM 'OWNER'::"RoleSystemKey"
+      GROUP BY rp.permission_key`;
+    return new Map(rows.map((row) => [row.key, Number(row.count)]));
+  }
+
   private async insert(role: Role): Promise<void> {
     const db = this.clients.current();
     await db.role.create({ data: PrismaRoleMapper.toPersistence(role) });

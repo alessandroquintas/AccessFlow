@@ -31,6 +31,7 @@ import { AssignRoleInput } from '../inputs/assign-role.input';
 import { OrganizationRoleType } from '../types/organization-role.type';
 import { PermissionDefinitionType } from '../types/permission-definition.type';
 import { OrganizationMemberType } from '../types/organization-member.type';
+import { CountOrganizationUsageUseCase } from '@/modules/organizations/application/use-cases/count-organization-usage.use-case';
 import { PerRequestCache } from './per-request-cache';
 
 @Resolver(() => OrganizationRoleType)
@@ -38,6 +39,7 @@ import { PerRequestCache } from './per-request-cache';
 export class RolesResolver {
   private readonly memberCounts: PerRequestCache<Map<string, number>>;
   private readonly catalogs: PerRequestCache<PermissionCatalog>;
+  private readonly pendingInvitations: PerRequestCache<Map<string, number>>;
 
   constructor(
     private readonly listOrganizationRolesUseCase: ListOrganizationRolesUseCase,
@@ -48,7 +50,11 @@ export class RolesResolver {
     private readonly assignRoleUseCase: AssignRoleUseCase,
     countMembersByRoleUseCase: CountMembersByRoleUseCase,
     getPermissionCatalogUseCase: GetPermissionCatalogUseCase,
+    usage: CountOrganizationUsageUseCase,
   ) {
+    this.pendingInvitations = new PerRequestCache((organizationId) =>
+      usage.pendingInvitationsByRole(organizationId),
+    );
     this.memberCounts = new PerRequestCache((organizationId) =>
       countMembersByRoleUseCase.execute(organizationId),
     );
@@ -183,6 +189,30 @@ export class RolesResolver {
     if (role.knownMemberCount !== undefined) return role.knownMemberCount;
 
     const counts = await this.memberCounts.get(context, role.organizationId);
+    return counts.get(role.id) ?? 0;
+  }
+
+  /**
+   * Só nas operações de papel, que já checaram roles:read ou roles:manage (o
+   * mesmo sinal do memberCount já calculado). No papel do próprio viewer, em
+   * organization e myOrganizations, é nulo: quem não administra papéis não
+   * vê quantos convites estão pendentes.
+   */
+  @ResolveField(() => Int, {
+    nullable: true,
+    description:
+      'Convites pendentes (expirados incluídos) com o papel. Nulo fora das operações de papel.',
+  })
+  async pendingInvitationCount(
+    @Parent() role: OrganizationRoleType,
+    @Context() context: object,
+  ): Promise<number | null> {
+    if (role.knownMemberCount === undefined) return null;
+
+    const counts = await this.pendingInvitations.get(
+      context,
+      role.organizationId,
+    );
     return counts.get(role.id) ?? 0;
   }
 

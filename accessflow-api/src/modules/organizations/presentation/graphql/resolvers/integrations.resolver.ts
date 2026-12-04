@@ -7,6 +7,8 @@ import { ListIntegrationClientsUseCase } from '@/modules/organizations/applicati
 import { CreateIntegrationClientUseCase } from '@/modules/organizations/application/use-cases/create-integration-client.use-case';
 import { RevokeIntegrationClientUseCase } from '@/modules/organizations/application/use-cases/revoke-integration-client.use-case';
 import { CreateIntegrationClientInput } from '../inputs/create-integration-client.input';
+import { MachineScope } from '@/shared/domain/machine-scope';
+import { MachineScopeInfoType } from '../types/machine-scope-info.type';
 import {
   CreatedIntegrationClientType,
   IntegrationClientType,
@@ -20,6 +22,14 @@ export class IntegrationsResolver {
     private readonly createIntegrationClientUseCase: CreateIntegrationClientUseCase,
     private readonly revokeIntegrationClientUseCase: RevokeIntegrationClientUseCase,
   ) {}
+
+  @Query(() => [MachineScopeInfoType], {
+    description:
+      'Escopos de máquina que uma integração pode receber, na ordem do catálogo, com a descrição e as permissões exigidas de quem a cria.',
+  })
+  machineScopes(): MachineScopeInfoType[] {
+    return Object.values(MachineScope).map(MachineScopeInfoType.from);
+  }
 
   @Query(() => [IntegrationClientType], {
     description:

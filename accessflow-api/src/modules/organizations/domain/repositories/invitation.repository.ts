@@ -47,6 +47,19 @@ export abstract class InvitationRepository {
     options: { first: number; after?: InvitationCursor },
   ): Promise<InvitationPage>;
 
+  /**
+   * Convites PENDING (expirados incluídos, como na listagem) de cada
+   * organização informada, numa consulta só. Sem linha: 0.
+   */
+  abstract countPendingByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>>;
+
+  /** Convites PENDING (expirados incluídos) por papel da organização, por id do papel. */
+  abstract countPendingByRole(
+    organizationId: string,
+  ): Promise<Map<string, number>>;
+
   /** Convites PENDING e não expirados em `now` para o e-mail informado. */
   abstract listPendingByEmail(email: string, now: Date): Promise<Invitation[]>;
 

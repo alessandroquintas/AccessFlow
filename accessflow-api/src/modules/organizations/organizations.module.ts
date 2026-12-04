@@ -47,6 +47,8 @@ import { CreateRoleUseCase } from './application/use-cases/create-role.use-case'
 import { UpdateRoleUseCase } from './application/use-cases/update-role.use-case';
 import { DeleteRoleUseCase } from './application/use-cases/delete-role.use-case';
 import { AssignRoleUseCase } from './application/use-cases/assign-role.use-case';
+import { CountOrganizationUsageUseCase } from './application/use-cases/count-organization-usage.use-case';
+import { GetMyLimitsUseCase } from './application/use-cases/get-my-limits.use-case';
 import { CountMembersByRoleUseCase } from './application/use-cases/count-members-by-role.use-case';
 import { RolesResolver } from './presentation/graphql/resolvers/roles.resolver';
 import { PermissionsResolver } from './presentation/graphql/resolvers/permissions.resolver';
@@ -665,6 +667,35 @@ import { IntegrationsResolver } from './presentation/graphql/resolvers/integrati
           transactions,
           clock,
         ),
+    },
+    {
+      provide: CountOrganizationUsageUseCase,
+      inject: [
+        MembershipRepository,
+        InvitationRepository,
+        IntegrationClientRepository,
+        RoleRepository,
+      ],
+      useFactory: (
+        memberships: MembershipRepository,
+        invitations: InvitationRepository,
+        integrations: IntegrationClientRepository,
+        roles: RoleRepository,
+      ) =>
+        new CountOrganizationUsageUseCase(
+          memberships,
+          invitations,
+          integrations,
+          roles,
+        ),
+    },
+    {
+      provide: GetMyLimitsUseCase,
+      inject: [MembershipRepository, UserDirectoryPort],
+      useFactory: (
+        memberships: MembershipRepository,
+        users: UserDirectoryPort,
+      ) => new GetMyLimitsUseCase(memberships, users),
     },
     {
       provide: CountMembersByRoleUseCase,

@@ -45,4 +45,12 @@ export abstract class RoleRepository {
    * membership numa transação, nunca escapa entre as duas contagens.
    */
   abstract isInUse(roleId: string): Promise<boolean>;
+
+  /**
+   * Quantos papéis (não apagados, sem contar o OWNER, que tem todas) da
+   * organização concedem cada permissão, por chave. Sem linha: 0.
+   */
+  abstract countGrantingByPermission(
+    organizationId: string,
+  ): Promise<Map<string, number>>;
 }

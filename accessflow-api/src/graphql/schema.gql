@@ -246,6 +246,18 @@ input InviteMemberInput {
   roleId: ID
 }
 
+type MachineScopeInfo {
+  description: String!
+
+  """
+  Permissões que quem cria a integração precisa ter para concedê-lo (anti-escalada).
+  """
+  requiredPermissions: [String!]!
+
+  """O identificador, o mesmo de `scopes` ao criar."""
+  scope: String!
+}
+
 enum MembershipRole {
   """Papel personalizado: o detalhe vem no campo do papel atribuído."""
   CUSTOM
@@ -306,7 +318,9 @@ type Mutation {
   """
   provisionMe(input: ProvisionMeInput!): User!
 
-  """Remove um membro da organização. Exige ser OWNER."""
+  """
+  Remove um membro da organização. Exige members:remove. Não remove a si mesmo (use leaveOrganization) nem o último OWNER.
+  """
   removeMember(organizationId: ID!, userId: ID!): Boolean!
 
   """
@@ -350,10 +364,44 @@ type MyInvitation {
   role: MembershipRole! @deprecated(reason: "Use assignedRole.")
 }
 
+type MyLimits {
+  """Permissões personalizadas por organização."""
+  maxCustomPermissions: Int!
+
+  """Papéis personalizados por organização."""
+  maxCustomRoles: Int!
+
+  """Integrações ativas ou em criação por organização."""
+  maxLiveIntegrations: Int!
+
+  """Quantas organizações ele pode ter como dono."""
+  maxOwnedOrganizations: Int!
+
+  """Convites pendentes por organização."""
+  maxPendingInvitations: Int!
+
+  """Organizações em que o usuário é OWNER ativo (de organizações ativas)."""
+  ownedOrganizations: Int!
+}
+
 type Organization {
+  """
+  Integrações ativas (as em criação não entram). Nulo sem a permissão integrations:read.
+  """
+  activeIntegrationCount: Int
   createdAt: DateTime!
   id: ID!
+
+  """
+  Membros ativos da organização. Qualquer membro da organização vê o total.
+  """
+  memberCount: Int!
   name: String!
+
+  """
+  Convites pendentes (expirados incluídos). Nulo sem a permissão members:invite.
+  """
+  pendingInvitationCount: Int
   slug: String!
   status: OrganizationStatus!
 
@@ -413,6 +461,11 @@ type OrganizationPermission {
   """
   isSystem: Boolean!
   key: String!
+
+  """
+  Quantos papéis (sem contar o OWNER, que tem todas) concedem a permissão.
+  """
+  roleCount: Int!
 }
 
 type OrganizationRole {
@@ -422,6 +475,11 @@ type OrganizationRole {
   """Membros ativos com o papel."""
   memberCount: Int!
   name: String!
+
+  """
+  Convites pendentes (expirados incluídos) com o papel. Nulo fora das operações de papel.
+  """
+  pendingInvitationCount: Int
 
   """
   Permissões efetivas, na ordem do catálogo. O OWNER tem o catálogo inteiro.
@@ -469,11 +527,21 @@ type Query {
   """
   integrationClients(organizationId: ID!): [IntegrationClient!]!
 
+  """
+  Escopos de máquina que uma integração pode receber, na ordem do catálogo, com a descrição e as permissões exigidas de quem a cria.
+  """
+  machineScopes: [MachineScopeInfo!]!
+
   """Perfil do usuário autenticado."""
   me: User!
 
   """Convites pendentes e no prazo para o e-mail do usuário autenticado."""
   myInvitations: [MyInvitation!]!
+
+  """
+  Os limites que o painel mostra e quanto do de organizações o usuário já usou.
+  """
+  myLimits: MyLimits!
 
   """Organizações das quais o usuário autenticado é membro ativo."""
   myOrganizations: [Organization!]!
@@ -492,7 +560,19 @@ type Query {
   organizationInvitations(after: String, first: Int, organizationId: ID!): OrganizationInvitationConnection!
 
   """Membros ativos da organização, do mais antigo para o mais recente."""
-  organizationMembers(after: String, first: Int, organizationId: ID!): OrganizationMemberConnection!
+  organizationMembers(
+    after: String
+    first: Int
+    organizationId: ID!
+
+    """Só os membros com este papel."""
+    roleId: ID
+
+    """
+    Texto do nome ou do e-mail, sem diferenciar maiúsculas de minúsculas (até 100 caracteres).
+    """
+    search: String
+  ): OrganizationMemberConnection!
 
   """
   Catálogo efetivo da organização: as de sistema na ordem do catálogo, depois as personalizadas por chave. Exige roles:read.

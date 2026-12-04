@@ -10,6 +10,15 @@ export const MachineScope = {
 
 export type MachineScope = (typeof MachineScope)[keyof typeof MachineScope];
 
+/**
+ * O que cada escopo permite, em texto para o painel. É `Record<MachineScope>`:
+ * um escopo novo no catálogo não compila sem a descrição.
+ */
+export const MACHINE_SCOPE_DESCRIPTIONS: Record<MachineScope, string> = {
+  [MachineScope.MEMBERS_READ]: 'Consultar se um usuário é membro',
+  [MachineScope.AUTHORIZE]: 'Perguntar se um usuário pode executar uma ação',
+};
+
 const SCOPES: readonly string[] = Object.values(MachineScope);
 
 export function isMachineScope(value: string): value is MachineScope {

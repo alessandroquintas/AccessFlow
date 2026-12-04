@@ -57,6 +57,24 @@ export class PrismaIntegrationClientRepository extends IntegrationClientReposito
     });
   }
 
+  async countActiveByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>> {
+    if (organizationIds.length === 0) return new Map();
+
+    const groups = await this.clients.current().integrationClient.groupBy({
+      by: ['organizationId'],
+      where: {
+        organizationId: { in: organizationIds },
+        status: PrismaIntegrationClientStatus.ACTIVE,
+      },
+      _count: { _all: true },
+    });
+    return new Map(
+      groups.map((group) => [group.organizationId, group._count._all]),
+    );
+  }
+
   async listProvisioning(): Promise<IntegrationClient[]> {
     const records = await this.clients.current().integrationClient.findMany({
       where: { status: PrismaIntegrationClientStatus.PROVISIONING },

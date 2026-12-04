@@ -21,6 +21,11 @@ export abstract class IntegrationClientRepository {
    */
   abstract countLiveByOrganization(organizationId: string): Promise<number>;
 
+  /** As ACTIVE de cada organização informada, numa consulta só. Sem linha: 0. */
+  abstract countActiveByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>>;
+
   /**
    * As em PROVISIONING de todas as organizações, da mais antiga à mais nova.
    * Só para a reconciliação.
