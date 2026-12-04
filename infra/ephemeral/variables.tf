@@ -37,3 +37,15 @@ variable "web_port" {
   type        = number
   default     = 3000
 }
+
+variable "web_health_check" {
+  description = "Rota de health check do web (Next.js)"
+  type        = string
+  default     = "/api/health"
+}
+
+variable "web_health_path" {
+  description = "Rota de health check do web, consultada pelo ALB."
+  type        = string
+  default     = "/api/health"
+}
