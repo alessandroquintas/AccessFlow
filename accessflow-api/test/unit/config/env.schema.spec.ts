@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateEnv } from '@/config/env.validation';
+import { InvalidEnvironmentError, validateEnv } from '@/config/env.validation';
 
 const VALID = {
   DATABASE_URL: 'postgresql://localhost:5433/accessflow',
@@ -35,5 +35,37 @@ describe('Validação do ambiente', () => {
         validateEnv({ ...VALID, SHUTDOWN_DRAIN_SECONDS: value }),
       ).toThrow(/SHUTDOWN_DRAIN_SECONDS/);
     }
+  });
+
+  it('NODE_ENV: padrão development; só production é produção', () => {
+    expect(validateEnv(VALID).NODE_ENV).toBe('development');
+    expect(validateEnv({ ...VALID, NODE_ENV: 'production' }).NODE_ENV).toBe(
+      'production',
+    );
+    expect(() => validateEnv({ ...VALID, NODE_ENV: 'prod' })).toThrow(
+      /NODE_ENV/,
+    );
+  });
+
+  it('falta de variável obrigatória: erro claro, sem valores', () => {
+    const segredo = 'postgresql://usuario:senha-secreta@host/db';
+    let message = '';
+    try {
+      validateEnv({
+        DATABASE_URL: segredo,
+        COGNITO_USER_POOL_ID: 'invalido-valor-x',
+        PORT: 'abc',
+      });
+    } catch (error) {
+      expect(error).toBeInstanceOf(InvalidEnvironmentError);
+      message = (error as Error).message;
+    }
+
+    expect(message).toContain('COGNITO_USER_POOL_ID');
+    expect(message).toContain('COGNITO_CLIENT_IDS');
+    expect(message).toContain('PORT');
+    expect(message).not.toContain('senha-secreta');
+    expect(message).not.toContain('invalido-valor-x');
+    expect(message).not.toContain('abc');
   });
 });

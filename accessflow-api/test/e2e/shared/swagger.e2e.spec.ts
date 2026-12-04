@@ -51,6 +51,7 @@ async function createAppWithSwagger(
   const env = nodeEnv
     ? ({
         get: (key: string) => (key === 'NODE_ENV' ? nodeEnv : undefined),
+        isProduction: () => nodeEnv === 'production',
       } as unknown as EnvService)
     : app.get(EnvService);
 
