@@ -6,17 +6,26 @@ interface RequestContext {
   requestId: string;
 }
 
+/**
+ * Um armazenamento só para o processo: o logger JSON, criado antes do
+ * container de injeção, lê o mesmo contexto que o middleware abre.
+ */
+const storage = new AsyncLocalStorage<RequestContext>();
+
+/** Id de correlação da requisição em andamento, se houver. */
+export function currentRequestId(): string | undefined {
+  return storage.getStore()?.requestId;
+}
+
 /** Contexto por requisição em AsyncLocalStorage: cada uma vê só o seu. */
 @Injectable()
 export class AsyncLocalRequestContext extends RequestContextPort {
-  private readonly storage = new AsyncLocalStorage<RequestContext>();
-
   requestId(): string | undefined {
-    return this.storage.getStore()?.requestId;
+    return currentRequestId();
   }
 
   /** Executa `work` (e o que ele disparar) dentro do contexto informado. */
   run<T>(context: RequestContext, work: () => T): T {
-    return this.storage.run(context, work);
+    return storage.run(context, work);
   }
 }
