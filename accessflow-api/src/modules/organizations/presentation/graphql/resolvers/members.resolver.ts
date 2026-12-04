@@ -30,11 +30,26 @@ export class MembersResolver {
     @Args('first', { type: () => Int, nullable: true }) first?: number | null,
     @Args('after', { type: () => String, nullable: true })
     after?: string | null,
+    @Args('roleId', {
+      type: () => ID,
+      nullable: true,
+      description: 'Só os membros com este papel.',
+    })
+    roleId?: string | null,
+    @Args('search', {
+      type: () => String,
+      nullable: true,
+      description:
+        'Texto do nome ou do e-mail, sem diferenciar maiúsculas de minúsculas (até 100 caracteres).',
+    })
+    search?: string | null,
   ): Promise<OrganizationMemberConnectionType> {
     const page = await this.listOrganizationMembersUseCase.execute({
       cognitoSub: identity.sub,
       organizationId,
       first: clampPageSize(first),
+      roleId: roleId ?? undefined,
+      search: search ?? undefined,
       // Decodificado antes da checagem de acesso de propósito: INVALID_CURSOR
       // não depende da organização e é igual para qualquer organizationId,
       // então não revela se ela existe.
@@ -45,7 +60,8 @@ export class MembersResolver {
   }
 
   @Mutation(() => Boolean, {
-    description: 'Remove um membro da organização. Exige ser OWNER.',
+    description:
+      'Remove um membro da organização. Exige members:remove. Não remove a si mesmo (use leaveOrganization) nem o último OWNER.',
   })
   async removeMember(
     @CurrentIdentity() identity: AuthenticatedIdentity,

@@ -56,29 +56,50 @@ export class PrismaMembershipRepository extends MembershipRepository {
 
   async listActiveByOrganization(
     organizationId: string,
-    { first, after }: { first: number; after?: MembershipCursor },
+    {
+      first,
+      after,
+      roleId,
+      search,
+    }: {
+      first: number;
+      after?: MembershipCursor;
+      roleId?: string;
+      search?: string;
+    },
   ): Promise<MembershipPage> {
     // Comparação de linha, como no auditEvents, e não o OR de antes: o
     // cursor entra no Index Cond de (organization_id, created_at, id) e a
     // página começa direto nele.
     const cursor = after
-      ? Prisma.sql`AND (created_at, id) > (${after.createdAt}::timestamptz, ${after.id}::uuid)`
+      ? Prisma.sql`AND (m.created_at, m.id) > (${after.createdAt}::timestamptz, ${after.id}::uuid)`
+      : Prisma.empty;
+    const role = roleId
+      ? Prisma.sql`AND m.role_id = ${roleId}::uuid`
+      : Prisma.empty;
+    // ILIKE sem diferenciar caixa; \, % e _ do texto buscado valem como texto.
+    const pattern = search ? `%${escapeLike(search)}%` : undefined;
+    const text = pattern
+      ? Prisma.sql`AND (u.name ILIKE ${pattern} ESCAPE '\\' OR u.email ILIKE ${pattern} ESCAPE '\\')`
       : Prisma.empty;
 
     // Um item a mais indica se existe próxima página, sem precisar de count.
     const records = await this.clients.current().$queryRaw<PrismaMembership[]>`
-      SELECT id,
-             organization_id AS "organizationId",
-             user_id AS "userId",
-             role_id AS "roleId",
-             status,
-             created_at AS "createdAt",
-             updated_at AS "updatedAt"
-      FROM memberships
-      WHERE organization_id = ${organizationId}::uuid
-        AND status = ${PrismaMembershipStatus.ACTIVE}::"MembershipStatus"
+      SELECT m.id,
+             m.organization_id AS "organizationId",
+             m.user_id AS "userId",
+             m.role_id AS "roleId",
+             m.status,
+             m.created_at AS "createdAt",
+             m.updated_at AS "updatedAt"
+      FROM memberships m
+      JOIN users u ON u.id = m.user_id
+      WHERE m.organization_id = ${organizationId}::uuid
+        AND m.status = ${PrismaMembershipStatus.ACTIVE}::"MembershipStatus"
+        ${role}
+        ${text}
         ${cursor}
-      ORDER BY created_at, id
+      ORDER BY m.created_at, m.id
       LIMIT ${first + 1}`;
 
     return {
@@ -91,6 +112,43 @@ export class PrismaMembershipRepository extends MembershipRepository {
     await this.clients.current().membership.create({
       data: PrismaMembershipMapper.toPersistence(membership),
     });
+  }
+
+  async lockAndCountOwnedOrganizations(userId: string): Promise<number> {
+    await this.clients.current()
+      .$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+    return this.countOwnedOrganizations(userId);
+  }
+
+  async countOwnedOrganizations(userId: string): Promise<number> {
+    const [row] = await this.clients.current().$queryRaw<{ count: bigint }[]>`
+      SELECT count(*) AS count
+      FROM memberships m
+      JOIN roles r ON r.id = m.role_id AND r.organization_id = m.organization_id
+      JOIN organizations o ON o.id = m.organization_id
+      WHERE m.user_id = ${userId}::uuid
+        AND m.status = ${PrismaMembershipStatus.ACTIVE}::"MembershipStatus"
+        AND r.system_key = 'OWNER'::"RoleSystemKey"
+        AND o.status = 'ACTIVE'::"OrganizationStatus"`;
+    return Number(row.count);
+  }
+
+  async countActiveByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>> {
+    if (organizationIds.length === 0) return new Map();
+
+    const groups = await this.clients.current().membership.groupBy({
+      by: ['organizationId'],
+      where: {
+        organizationId: { in: organizationIds },
+        status: PrismaMembershipStatus.ACTIVE,
+      },
+      _count: { _all: true },
+    });
+    return new Map(
+      groups.map((group) => [group.organizationId, group._count._all]),
+    );
   }
 
   async countActiveByRole(
@@ -172,4 +230,8 @@ export class PrismaMembershipRepository extends MembershipRepository {
     });
     if (otherOwners === 0) throw new LastOwnerError();
   }
+}
+
+function escapeLike(text: string): string {
+  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
 }

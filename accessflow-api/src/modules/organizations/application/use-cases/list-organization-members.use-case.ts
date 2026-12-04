@@ -5,6 +5,8 @@ import {
 import { RoleRepository } from '../../domain/repositories/role.repository';
 import { OrganizationPermission } from '../../policies/organization-permission';
 import { OrganizationMembersPage } from '../dto/organization-member';
+import { InvalidMemberFilterError } from '../errors/invalid-member-filter.error';
+import { isUuid } from '@/shared/domain/uuid';
 import { UserDirectoryPort } from '../ports/user-directory.port';
 import { OrganizationAccessService } from '../services/organization-access.service';
 import { rolesById } from '../services/roles-by-id';
@@ -14,7 +16,14 @@ export interface ListOrganizationMembersInput {
   organizationId: string;
   first: number;
   after?: MembershipCursor;
+  /** Só os membros com este papel. */
+  roleId?: string;
+  /** Texto do nome ou do e-mail, sem diferenciar maiúsculas de minúsculas. */
+  search?: string;
 }
+
+/** Teto da busca: nome e e-mail cabem com folga. */
+export const MAX_MEMBER_SEARCH_LENGTH = 100;
 
 export class ListOrganizationMembersUseCase {
   constructor(
@@ -35,9 +44,12 @@ export class ListOrganizationMembersUseCase {
       OrganizationPermission.MEMBERS_READ,
     );
 
+    // Depois do acesso: filtro inválido não revela se a organização existe.
+    const { roleId, search } = normalizeFilters(input);
+
     const page = await this.memberships.listActiveByOrganization(
       input.organizationId,
-      { first: input.first, after: input.after },
+      { first: input.first, after: input.after, roleId, search },
     );
 
     const [profiles, roleById] = await Promise.all([
@@ -60,4 +72,23 @@ export class ListOrganizationMembersUseCase {
       hasNextPage: page.hasNextPage,
     };
   }
+}
+
+function normalizeFilters(input: ListOrganizationMembersInput): {
+  roleId?: string;
+  search?: string;
+} {
+  const roleId = input.roleId?.trim().toLowerCase();
+  if (roleId !== undefined && !isUuid(roleId)) {
+    throw new InvalidMemberFilterError('roleId deve ser um UUID.');
+  }
+
+  const search = input.search?.trim();
+  if (search !== undefined && search.length > MAX_MEMBER_SEARCH_LENGTH) {
+    throw new InvalidMemberFilterError(
+      `A busca aceita até ${MAX_MEMBER_SEARCH_LENGTH} caracteres.`,
+    );
+  }
+
+  return { roleId: roleId || undefined, search: search || undefined };
 }

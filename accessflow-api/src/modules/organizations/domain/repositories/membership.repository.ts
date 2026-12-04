@@ -22,13 +22,38 @@ export abstract class MembershipRepository {
   /**
    * Memberships ativos da organização, ordenados por `createdAt` e `id`
    * ascendentes. Com `after`, começa logo depois dessa posição.
+   * - `roleId`: só os que têm esse papel.
+   * - `search`: texto já normalizado (sem espaços nas pontas, sem vazio) que
+   *   aparece no nome ou no e-mail do usuário, sem diferenciar maiúsculas de
+   *   minúsculas. Os curingas do LIKE valem como texto comum.
+   * Os filtros se combinam (E) e a paginação continua valendo.
    */
   abstract listActiveByOrganization(
     organizationId: string,
-    options: { first: number; after?: MembershipCursor },
+    options: {
+      first: number;
+      after?: MembershipCursor;
+      roleId?: string;
+      search?: string;
+    },
   ): Promise<MembershipPage>;
 
   abstract create(membership: Membership): Promise<void>;
+
+  /**
+   * Quantas organizações ativas o usuário tem como OWNER ativo. Trava o
+   * usuário até o fim da transação em curso: duas criações dele ao mesmo
+   * tempo contam uma depois da outra. Chamar dentro de uma transação.
+   */
+  abstract lockAndCountOwnedOrganizations(userId: string): Promise<number>;
+
+  /** Como o anterior, sem travar: só para exibir o uso do limite. */
+  abstract countOwnedOrganizations(userId: string): Promise<number>;
+
+  /** Membros ativos de cada organização informada, numa consulta só. Sem linha: 0. */
+  abstract countActiveByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>>;
 
   /** Quantos memberships ativos cada papel da organização tem, por id. */
   abstract countActiveByRole(
