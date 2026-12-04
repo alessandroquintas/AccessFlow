@@ -6,7 +6,7 @@ import {
   type UseQueryResult,
   useQuery,
 } from "@tanstack/react-query";
-import type { AxiosError } from "axios";
+import type { ClientError } from "graphql-request";
 
 type QueryHookOptions<TResponse, TError> = Omit<
   UseQueryOptions<TResponse, TError>,
@@ -18,7 +18,7 @@ interface CreateQueryArgs<TArgs, TResponse> {
   queryFn: (args: TArgs) => Promise<TResponse>;
 }
 
-export const createQuery = <TArgs, TResponse, TError = AxiosError>(
+export const createQuery = <TArgs, TResponse, TError = ClientError>(
   { queryKey, queryFn }: CreateQueryArgs<TArgs, TResponse>,
   defaultOptions?: QueryHookOptions<TResponse, TError>,
 ) => {

@@ -1,4 +1,7 @@
 import { GraphQLClient } from "graphql-request";
-import { env } from "@/infra/config";
 
-export const api = new GraphQLClient(env.NEXT_PUBLIC_API_URL);
+/**
+ * O navegador nunca fala com a API: a chamada vai para o proxy do BFF, que
+ * anexa o token e repassa para API_INTERNAL_URL (rota criada na Fase 11b).
+ */
+export const api = new GraphQLClient("/api/graphql");

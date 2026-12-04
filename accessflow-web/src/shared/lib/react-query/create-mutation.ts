@@ -9,7 +9,7 @@ import {
   useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { AxiosError } from "axios";
+import type { ClientError } from "graphql-request";
 import { useAlert } from "@/shared/hooks/use-alert";
 
 type Message<TArgs extends unknown[]> = string | ((...args: TArgs) => string);
@@ -42,7 +42,7 @@ const resolveMessage = <TArgs extends unknown[]>(
 export const createMutation = <
   TData,
   TVariables = void,
-  TError = AxiosError,
+  TError = ClientError,
 >({
   key,
   mutationFn,
