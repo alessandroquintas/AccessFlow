@@ -129,6 +129,22 @@ describe('PrismaUserRepository (integração)', () => {
     expect(found?.updatedAt).toEqual(renamedAt);
   });
 
+  it('save persiste o novo e-mail', async () => {
+    const user = User.create({
+      cognitoSub: 'sub-ana',
+      name: 'Ana',
+      email: 'ana@example.com',
+    });
+    await sut.create(user);
+
+    user.changeEmail('Ana.Nova@Example.com', new Date('2026-04-01T00:00:00Z'));
+    await sut.save(user);
+
+    const found = await sut.findByCognitoSub('sub-ana');
+    expect(found?.email).toBe('ana.nova@example.com');
+    expect(found?.updatedAt).toEqual(new Date('2026-04-01T00:00:00Z'));
+  });
+
   it('save não desfaz uma desativação concorrente', async () => {
     await sut.create(
       User.create({

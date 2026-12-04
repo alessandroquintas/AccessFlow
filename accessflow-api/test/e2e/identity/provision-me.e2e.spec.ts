@@ -79,6 +79,31 @@ describe('Mutation provisionMe (e2e)', () => {
     expect(await prisma.user.count()).toBe(1);
   });
 
+  it('acompanha o e-mail do Cognito quando mudou desde o provisionamento', async () => {
+    await graphql(PROVISION, { name: 'Ana' }, 'Bearer token-ana');
+    profiles.register('token-ana', {
+      sub: 'sub-ana',
+      email: 'Ana.Nova@Example.com',
+    });
+
+    const res = await graphql(PROVISION, { name: 'Ana' }, 'Bearer token-ana');
+
+    expect(res.body.data.provisionMe.email).toBe('ana.nova@example.com');
+    const record = await prisma.user.findFirstOrThrow();
+    expect(record.email).toBe('ana.nova@example.com');
+  });
+
+  it('se o Cognito estiver indisponível, devolve o perfil existente', async () => {
+    await graphql(PROVISION, { name: 'Ana' }, 'Bearer token-ana');
+    profiles.reset();
+
+    const res = await graphql(PROVISION, { name: 'Ana' }, 'Bearer token-ana');
+
+    // O fake lança INVALID_ACCESS_TOKEN (erro de domínio): vira só um aviso.
+    expect(res.body.errors).toBeUndefined();
+    expect(res.body.data.provisionMe.email).toBe('ana@example.com');
+  });
+
   it('chamadas simultâneas criam um único perfil', async () => {
     const results = await Promise.all(
       Array.from({ length: 5 }, () =>

@@ -8,10 +8,13 @@ import { InvalidAccessTokenError } from '@/modules/identity/application/errors/i
 import { InMemoryUserRepository } from '@test/in-memory/identity/in-memory-user-repository';
 import { FakeIdentityProfileProvider } from '@test/fakes/identity/fake-identity-profile-provider';
 import { makeUser } from '@test/factory/identity/make-user';
+import { RecordingLogger } from '@test/fakes/shared/recording-logger';
+import { IdentityProviderThrottledError } from '@/modules/identity/application/errors/identity-provider-throttled.error';
 import { ProvisionUserUseCase } from '@/modules/identity/application/use-cases/provision-user.use-case';
 
 let users: InMemoryUserRepository;
 let profiles: FakeIdentityProfileProvider;
+let logger: RecordingLogger;
 let sut: ProvisionUserUseCase;
 
 const input = {
@@ -28,7 +31,8 @@ describe('ProvisionUserUseCase', () => {
       sub: 'sub-ana',
       email: 'Ana@Example.com',
     });
-    sut = new ProvisionUserUseCase(users, profiles);
+    logger = new RecordingLogger();
+    sut = new ProvisionUserUseCase(users, profiles, logger);
   });
 
   it('cria o perfil com nome do input e e-mail do provedor de identidade', async () => {
@@ -40,14 +44,14 @@ describe('ProvisionUserUseCase', () => {
     expect(users.items).toHaveLength(1);
   });
 
-  it('é idempotente: a segunda chamada devolve o mesmo perfil sem consultar o provedor', async () => {
+  it('é idempotente: a segunda chamada devolve o mesmo perfil, sem recriar nem trocar o nome', async () => {
     const first = await sut.execute(input);
     const second = await sut.execute({ ...input, name: 'Outro Nome' });
 
     expect(second.id).toBe(first.id);
     expect(second.name).toBe('Ana Souza');
     expect(users.items).toHaveLength(1);
-    expect(profiles.calls).toBe(1);
+    expect(profiles.calls).toBe(2);
   });
 
   it('não reativa perfil inativo', async () => {
@@ -111,5 +115,89 @@ describe('ProvisionUserUseCase', () => {
 
     expect(user.id).toBe(createdByOther.id);
     expect(users.items).toHaveLength(1);
+  });
+
+  describe('sincronia do e-mail de um perfil que já existe', () => {
+    beforeEach(() => {
+      users.items.push(
+        makeUser({ cognitoSub: 'sub-ana', email: 'antigo@example.com' }),
+      );
+    });
+
+    it('atualiza o e-mail quando mudou no provedor (normalizado)', async () => {
+      const save = vi.spyOn(users, 'save');
+
+      const user = await sut.execute(input);
+
+      expect(user.email).toBe('ana@example.com');
+      expect(users.items[0].email).toBe('ana@example.com');
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it('não grava nada quando o e-mail é o mesmo, mesmo com outra caixa', async () => {
+      profiles.register('token-ana', {
+        sub: 'sub-ana',
+        email: 'ANTIGO@example.com',
+      });
+      const save = vi.spyOn(users, 'save');
+
+      await sut.execute(input);
+
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('não troca por e-mail não verificado', async () => {
+      profiles.register('token-ana', {
+        sub: 'sub-ana',
+        email: 'novo@example.com',
+        emailVerified: false,
+      });
+
+      const user = await sut.execute(input);
+
+      expect(user.email).toBe('antigo@example.com');
+    });
+
+    it('não troca quando o sub do provedor não bate', async () => {
+      profiles.register('token-ana', {
+        sub: 'sub-outra-pessoa',
+        email: 'novo@example.com',
+      });
+
+      const user = await sut.execute(input);
+
+      expect(user.email).toBe('antigo@example.com');
+    });
+
+    it('perfil inativo continua recusado, sem consultar o provedor', async () => {
+      users.items[0] = makeUser({
+        cognitoSub: 'sub-ana',
+        status: UserStatus.INACTIVE,
+      });
+
+      await expect(sut.execute(input)).rejects.toBeInstanceOf(
+        UserInactiveError,
+      );
+      expect(profiles.calls).toBe(0);
+    });
+
+    it('se o provedor falhar, devolve o perfil como estava e registra só o código', async () => {
+      vi.spyOn(profiles, 'getProfile').mockRejectedValueOnce(
+        new IdentityProviderThrottledError(),
+      );
+
+      const user = await sut.execute(input);
+
+      expect(user.email).toBe('antigo@example.com');
+      expect(logger.lines).toHaveLength(1);
+      expect(logger.lines[0]).toContain('IDENTITY_PROVIDER_THROTTLED');
+      expect(logger.lines[0]).not.toContain('example.com');
+    });
+
+    it('erro inesperado (não de domínio) não é engolido', async () => {
+      vi.spyOn(profiles, 'getProfile').mockRejectedValueOnce(new Error('boom'));
+
+      await expect(sut.execute(input)).rejects.toThrow('boom');
+    });
   });
 });
