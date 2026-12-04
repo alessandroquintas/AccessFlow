@@ -161,6 +161,52 @@ describe('Campos do painel (e2e)', () => {
       });
     });
 
+    it('o cache vale por requisição: a segunda requisição vê o valor novo', async () => {
+      const first = await graphql(ORG_COUNTS, {}, 'token-ana');
+      expect(first.body.data.myOrganizations[0]).toMatchObject({
+        memberCount: 2,
+        pendingInvitationCount: 2,
+      });
+
+      // Entre as duas requisições, entra um membro e sai um convite.
+      const carla = await createUser('carla');
+      await seedMembership(prisma, {
+        organizationId: acme.id,
+        userId: carla.id,
+      });
+      await prisma.invitation.updateMany({
+        where: { organizationId: acme.id, email: 'a@example.com' },
+        data: { status: 'REVOKED' },
+      });
+
+      const second = await graphql(ORG_COUNTS, {}, 'token-ana');
+      const third = await graphql(ORG_COUNTS, {}, 'token-ana');
+
+      for (const res of [second, third]) {
+        expect(res.body.data.myOrganizations[0]).toMatchObject({
+          memberCount: 3,
+          pendingInvitationCount: 1,
+        });
+      }
+    });
+
+    it('dentro de uma requisição, o mesmo dado é lido uma vez, mesmo pedido por dois campos', async () => {
+      const members = vi.spyOn(
+        app.get(MembershipRepository),
+        'countActiveByOrganizations',
+      );
+
+      const res = await graphql(
+        '{ a: myOrganizations { memberCount } b: myOrganizations { memberCount } }',
+        {},
+        'token-ana',
+      );
+
+      expect(res.body.data.a).toEqual([{ memberCount: 2 }]);
+      expect(res.body.data.b).toEqual([{ memberCount: 2 }]);
+      expect(members).toHaveBeenCalledTimes(1);
+    });
+
     it('sem N+1: com várias organizações, cada contagem é uma consulta só', async () => {
       for (const slug of ['beta', 'gama', 'delta']) {
         const org = await seedOrganization(prisma, {
