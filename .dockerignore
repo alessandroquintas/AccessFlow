@@ -1,0 +1,37 @@
+# Contexto de build do web (raiz do monorepo): accessflow-web/Dockerfile.
+# O build da API usa accessflow-api/ como contexto e tem o próprio .dockerignore.
+
+.git
+.gitignore
+infra
+**/node_modules
+**/.next
+**/dist
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+**/*.log
+**/.DS_Store
+
+# Testes
+**/*.test.ts
+**/*.test.tsx
+accessflow-web/src/test
+accessflow-web/vitest.config.mts
+
+# Só o que o build do web usa
+accessflow-web/prints
+accessflow-web/docs
+accessflow-web/.agents
+accessflow-web/.claude
+accessflow-web/.vscode
+accessflow-web/Dockerfile
+
+# Da API entra só o schema do codegen
+accessflow-api/*
+!accessflow-api/src
+accessflow-api/src/*
+!accessflow-api/src/graphql
+accessflow-api/src/graphql/*
+!accessflow-api/src/graphql/schema.gql
