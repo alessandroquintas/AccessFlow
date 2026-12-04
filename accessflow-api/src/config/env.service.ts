@@ -9,4 +9,9 @@ export class EnvService {
   get<K extends keyof Env>(key: K): Env[K] {
     return this.config.get(key, { infer: true });
   }
+
+  /** Único lugar que decide "estou em produção" (NODE_ENV=production). */
+  isProduction(): boolean {
+    return this.get('NODE_ENV') === 'production';
+  }
 }

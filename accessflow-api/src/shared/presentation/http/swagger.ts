@@ -11,7 +11,7 @@ export const MACHINE_TOKEN_SECURITY = 'machine-token';
  * ataque. Documenta apenas o REST; o GraphQL tem o próprio schema.
  */
 export function setupSwagger(app: INestApplication, env: EnvService): void {
-  if (env.get('NODE_ENV') === 'production') return;
+  if (env.isProduction()) return;
 
   // Nenhuma descrição ou exemplo do documento pode ter cifrão seguido de
   // crase, aspa simples, & ou outro cifrão. O @nestjs/swagger embute o
