@@ -22,9 +22,12 @@ Cada ponto de fachada é de um destes tipos:
 O texto do erro já passa pelo mapa de mensagens em `shared/lib/api-errors.ts` (`apiErrorMessage(code)`), que fica
 como está. Os códigos que ele ainda não cobre caem na mensagem genérica.
 
-Para a camada de dados já existem `shared/lib/react-query/create-query.ts`, `create-mutation.ts` e
-`infra/http/api-client.ts`. A troca é em cada `hooks/` de módulo; os containers continuam recebendo as mesmas
-props.
+Para a camada de dados já existem `shared/lib/react-query/create-query.ts` e `create-mutation.ts` (o tipo de erro é o
+`ClientError` do `graphql-request`) e o client GraphQL em `infra/http/graphql/api.ts`, que aponta para `/api/graphql`:
+o navegador nunca fala com a API, e o proxy do BFF (Fase 11b) anexa o token e repassa a chamada para
+`API_INTERNAL_URL`. Não há axios nem `NEXT_PUBLIC_*`: a configuração do servidor (`APP_URL`, `API_INTERNAL_URL`,
+`COGNITO_*`, `SESSION_SECRET`) é lida em runtime por `infra/config/server.ts` (`getServerEnv()`). A troca é em cada
+`hooks/` de módulo; os containers continuam recebendo as mesmas props.
 
 ## Pontos transversais
 
