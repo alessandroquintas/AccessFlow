@@ -195,6 +195,87 @@ describe('Membros da organização', () => {
       expect(all.items).toHaveLength(5);
     });
 
+    describe('filtros', () => {
+      let memberRoleId: string;
+      let ownerRoleId: string;
+
+      beforeEach(() => {
+        memberRoleId = roles.systemRole(
+          organization.id,
+          RoleSystemKey.MEMBER,
+        ).id;
+        ownerRoleId = roles.systemRole(organization.id, RoleSystemKey.OWNER).id;
+        memberships.profiles.set(OWNER.id, {
+          name: 'Olga',
+          email: 'olga@example.com',
+        });
+        memberships.profiles.set(MEMBER.id, {
+          name: 'Mário',
+          email: 'mario@acme.test',
+        });
+      });
+
+      const list = (extra: { roleId?: string; search?: string }) =>
+        listMembers
+          .execute({
+            cognitoSub: OWNER.sub,
+            organizationId: organization.id,
+            first: 20,
+            ...extra,
+          })
+          .then((page) => page.items.map((i) => i.membership.userId));
+
+      it('por papel', async () => {
+        expect(await list({ roleId: ownerRoleId })).toEqual([OWNER.id]);
+        expect(await list({ roleId: memberRoleId })).toEqual([MEMBER.id]);
+      });
+
+      it('por nome ou e-mail, sem diferenciar maiúsculas de minúsculas, com espaços nas pontas', async () => {
+        expect(await list({ search: '  OLGA ' })).toEqual([OWNER.id]);
+        expect(await list({ search: 'ACME.TEST' })).toEqual([MEMBER.id]);
+        expect(await list({ search: 'inexistente' })).toEqual([]);
+      });
+
+      it('papel e busca se combinam; busca vazia não filtra', async () => {
+        expect(await list({ roleId: ownerRoleId, search: 'mário' })).toEqual(
+          [],
+        );
+        expect(await list({ search: '   ' })).toEqual([OWNER.id, MEMBER.id]);
+      });
+
+      it('mantém a paginação com o filtro', async () => {
+        const page = await listMembers.execute({
+          cognitoSub: OWNER.sub,
+          organizationId: organization.id,
+          first: 1,
+          search: 'example.com',
+        });
+
+        expect(page.items).toHaveLength(1);
+        expect(page.hasNextPage).toBe(false);
+      });
+
+      it.each([
+        ['roleId que não é UUID', { roleId: 'nao-uuid' }],
+        ['busca acima de 100 caracteres', { search: 'a'.repeat(101) }],
+      ])('recusa %s com INVALID_MEMBER_FILTER', async (_n, extra) => {
+        await expect(list(extra)).rejects.toMatchObject({
+          code: 'INVALID_MEMBER_FILTER',
+        });
+      });
+
+      it('a autorização vem antes: não membro não vê nem o erro do filtro', async () => {
+        await expect(
+          listMembers.execute({
+            cognitoSub: OUTSIDER.sub,
+            organizationId: organization.id,
+            first: 20,
+            roleId: 'nao-uuid',
+          }),
+        ).rejects.toBeInstanceOf(OrganizationNotFoundError);
+      });
+    });
+
     it('responde NOT_FOUND para quem não é membro', async () => {
       await expect(
         listMembers.execute({

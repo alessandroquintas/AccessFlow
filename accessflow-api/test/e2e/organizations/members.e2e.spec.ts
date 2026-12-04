@@ -9,8 +9,8 @@ import { seedMembership } from '@test/factory/organizations/seed-organization';
 const CREATE = `mutation Create($name: String!, $slug: String!) {
   createOrganization(input: { name: $name, slug: $slug }) { id }
 }`;
-const MEMBERS = `query Members($id: ID!, $first: Int, $after: String) {
-  organizationMembers(organizationId: $id, first: $first, after: $after) {
+const MEMBERS = `query Members($id: ID!, $first: Int, $after: String, $roleId: ID, $search: String) {
+  organizationMembers(organizationId: $id, first: $first, after: $after, roleId: $roleId, search: $search) {
     nodes { userId name email role joinedAt }
     pageInfo { hasNextPage endCursor }
   }
@@ -103,6 +103,61 @@ describe('Membros da organização (e2e)', () => {
       ]);
       expect(pageInfo.hasNextPage).toBe(false);
       expect(typeof pageInfo.endCursor).toBe('string');
+    });
+
+    it('filtra por papel e busca por nome ou e-mail', async () => {
+      const role = await prisma.role.findFirstOrThrow({
+        where: { organizationId, systemKey: 'OWNER' },
+      });
+
+      const byRole = await graphql(
+        MEMBERS,
+        { id: organizationId, roleId: role.id },
+        'token-ana',
+      );
+      const bySearch = await graphql(
+        MEMBERS,
+        { id: organizationId, search: 'BRUNO@' },
+        'token-ana',
+      );
+      const none = await graphql(
+        MEMBERS,
+        { id: organizationId, roleId: role.id, search: 'bruno' },
+        'token-ana',
+      );
+
+      const ids = (res: any) =>
+        res.body.data.organizationMembers.nodes.map((n: any) => n.userId);
+      expect(ids(byRole)).toEqual([ana.id]);
+      expect(ids(bySearch)).toEqual([bruno.id]);
+      expect(ids(none)).toEqual([]);
+    });
+
+    it('filtro inválido: BAD_REQUEST com INVALID_MEMBER_FILTER', async () => {
+      const res = await graphql(
+        MEMBERS,
+        { id: organizationId, roleId: 'nao-uuid' },
+        'token-ana',
+      );
+
+      expect(res.body.errors[0].extensions).toEqual({
+        code: 'BAD_REQUEST',
+        reason: 'INVALID_MEMBER_FILTER',
+      });
+    });
+
+    it('os filtros não furam a autorização', async () => {
+      await createUser('zeca');
+
+      const res = await graphql(
+        MEMBERS,
+        { id: organizationId, search: 'ana' },
+        'token-zeca',
+      );
+
+      expect(res.body.errors[0].extensions.reason).toBe(
+        'ORGANIZATION_NOT_FOUND',
+      );
     });
 
     it('pagina usando o endCursor devolvido', async () => {

@@ -22,6 +22,8 @@ function isAfter(membership: Membership, cursor: MembershipCursor): boolean {
 
 export class InMemoryMembershipRepository extends MembershipRepository {
   items: Membership[] = [];
+  /** Nome e e-mail por userId, o que o Prisma lê da tabela users na busca. */
+  profiles = new Map<string, { name: string; email: string }>();
 
   constructor(private readonly roles: InMemoryRoleRepository) {
     super();
@@ -44,10 +46,31 @@ export class InMemoryMembershipRepository extends MembershipRepository {
 
   async listActiveByOrganization(
     organizationId: string,
-    { first, after }: { first: number; after?: MembershipCursor },
+    {
+      first,
+      after,
+      roleId,
+      search,
+    }: {
+      first: number;
+      after?: MembershipCursor;
+      roleId?: string;
+      search?: string;
+    },
   ): Promise<MembershipPage> {
+    const needle = search?.toLowerCase();
+    const matches = (userId: string) => {
+      const profile = this.profiles.get(userId);
+      return (
+        !!profile &&
+        (profile.name.toLowerCase().includes(needle!) ||
+          profile.email.toLowerCase().includes(needle!))
+      );
+    };
     const active = this.items
       .filter((m) => m.organizationId === organizationId && m.isActive())
+      .filter((m) => !roleId || m.roleId === roleId)
+      .filter((m) => !needle || matches(m.userId))
       .filter((m) => !after || isAfter(m, after))
       .sort(compareByCreatedAtAndId);
 
@@ -59,6 +82,36 @@ export class InMemoryMembershipRepository extends MembershipRepository {
 
   async create(membership: Membership): Promise<void> {
     this.items.push(membership);
+  }
+
+  /** Organizações inativas: o teste informa em `inactiveOrganizations`. */
+  inactiveOrganizations = new Set<string>();
+
+  async lockAndCountOwnedOrganizations(userId: string): Promise<number> {
+    return this.countOwnedOrganizations(userId);
+  }
+
+  async countOwnedOrganizations(userId: string): Promise<number> {
+    let count = 0;
+    for (const m of this.items) {
+      if (m.userId !== userId || !m.isActive()) continue;
+      if (this.inactiveOrganizations.has(m.organizationId)) continue;
+      const role = await this.roles.findById(m.organizationId, m.roleId);
+      if (role?.isOwner()) count++;
+    }
+    return count;
+  }
+
+  async countActiveByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    for (const m of this.items) {
+      if (!organizationIds.includes(m.organizationId) || !m.isActive())
+        continue;
+      counts.set(m.organizationId, (counts.get(m.organizationId) ?? 0) + 1);
+    }
+    return counts;
   }
 
   async countActiveByRole(
