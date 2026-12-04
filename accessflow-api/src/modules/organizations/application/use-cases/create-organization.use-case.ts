@@ -2,6 +2,7 @@ import { ClockPort } from '@/shared/application/ports/clock.port';
 import { TransactionManager } from '@/shared/application/ports/transaction-manager.port';
 import { Membership } from '../../domain/entities/membership.entity';
 import { Organization } from '../../domain/entities/organization.entity';
+import { OrganizationLimitReachedError } from '../../domain/errors/organization-limit-reached.error';
 import { Role } from '../../domain/entities/role.entity';
 import { MembershipRepository } from '../../domain/repositories/membership.repository';
 import { OrganizationRepository } from '../../domain/repositories/organization.repository';
@@ -51,6 +52,14 @@ export class CreateOrganizationUseCase {
 
     // A ordem segue as FKs: organização, papéis, o membership e o evento.
     await this.transactions.run(async () => {
+      // Dentro da transação e com o usuário travado: duas criações ao mesmo
+      // tempo não passam juntas do limite.
+      const owned =
+        await this.memberships.lockAndCountOwnedOrganizations(userId);
+      if (owned >= Organization.MAX_OWNED_PER_USER) {
+        throw new OrganizationLimitReachedError();
+      }
+
       await this.organizations.create(organization);
       await this.roles.createDefaults(roles);
       await this.memberships.create(owner);

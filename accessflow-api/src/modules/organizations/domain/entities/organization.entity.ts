@@ -27,6 +27,13 @@ interface OrganizationState extends Omit<OrganizationProps, 'name' | 'slug'> {
 }
 
 export class Organization {
+  /**
+   * Quantas organizações um usuário pode ter como dono (OWNER ativo, em
+   * organização ativa). Vale ao criar; virar OWNER de outra por troca de
+   * papel não é criação e não passa por aqui.
+   */
+  static readonly MAX_OWNED_PER_USER = 3;
+
   private constructor(private state: OrganizationState) {}
 
   static create(
