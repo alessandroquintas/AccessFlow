@@ -131,6 +131,20 @@ export class InMemoryRoleRepository extends RoleRepository {
     this.seed(role);
   }
 
+  async countGrantingByPermission(
+    organizationId: string,
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    for (const role of this.rows.values()) {
+      if (role.organizationId !== organizationId) continue;
+      if (role.isDeleted() || role.isOwner()) continue;
+      for (const key of role.permissions) {
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }
+
   async isInUse(roleId: string): Promise<boolean> {
     if (!this.usage) throw new Error('Cenário sem fontes para isInUse.');
     const { memberships, invitations } = this.usage();

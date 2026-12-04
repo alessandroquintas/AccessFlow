@@ -58,6 +58,18 @@ export class InMemoryIntegrationClientRepository extends IntegrationClientReposi
     ).length;
   }
 
+  async countActiveByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    for (const c of this.items) {
+      if (!organizationIds.includes(c.organizationId) || !c.isActive())
+        continue;
+      counts.set(c.organizationId, (counts.get(c.organizationId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
   async listProvisioning(): Promise<IntegrationClient[]> {
     return this.items
       .filter((c) => c.status === IntegrationClientStatus.PROVISIONING)

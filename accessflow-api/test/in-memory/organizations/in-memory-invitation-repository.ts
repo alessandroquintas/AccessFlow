@@ -135,6 +135,29 @@ export class InMemoryInvitationRepository extends InvitationRepository {
     };
   }
 
+  async countPendingByOrganizations(
+    organizationIds: string[],
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    for (const i of this.rows.values()) {
+      if (!organizationIds.includes(i.organizationId) || !isPending(i))
+        continue;
+      counts.set(i.organizationId, (counts.get(i.organizationId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  async countPendingByRole(
+    organizationId: string,
+  ): Promise<Map<string, number>> {
+    const counts = new Map<string, number>();
+    for (const i of this.rows.values()) {
+      if (i.organizationId !== organizationId || !isPending(i)) continue;
+      counts.set(i.roleId, (counts.get(i.roleId) ?? 0) + 1);
+    }
+    return counts;
+  }
+
   async listPendingByEmail(email: string, now: Date): Promise<Invitation[]> {
     return [...this.rows.values()]
       .filter((i) => i.email === email && i.isPendingAt(now))

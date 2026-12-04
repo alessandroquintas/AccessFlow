@@ -61,6 +61,7 @@ function setupResolver(
     unused,
     { execute: countMembers } as unknown as CountMembersByRoleUseCase,
     { execute: loadCatalog } as unknown as GetPermissionCatalogUseCase,
+    unused,
   );
   return { resolver, countMembers, loadCatalog };
 }
