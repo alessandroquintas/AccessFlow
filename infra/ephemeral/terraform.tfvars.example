@@ -1,2 +1,5 @@
 environment  = "prod"
 state_bucket = "accessflow-tfstate-SEU_ACCOUNT_ID"
+state_bucket  = "nome-do-seu-bucket"
+api_image_tag = "ainda-nao-existe"
+web_image_tag = "ainda-nao-existe"
