@@ -13,9 +13,7 @@ resource "aws_cognito_user_pool_client" "web" {
   allowed_oauth_flows                  = ["code"]
   supported_identity_providers         = ["COGNITO"]
 
-  # aws.cognito.signin.user.admin: necessário enquanto a API usar o GetUser com o token do
-  # usuário (provisionMe). Remover quando a API passar a usar o AdminGetUser (Fase 12a).
-  allowed_oauth_scopes = ["openid", "email", "profile", "aws.cognito.signin.user.admin"]
+  allowed_oauth_scopes = ["openid", "email", "profile"]
 
   callback_urls = ["https://${aws_cloudfront_distribution.main.domain_name}/api/auth/callback"]
   logout_urls   = ["https://${aws_cloudfront_distribution.main.domain_name}/"]
