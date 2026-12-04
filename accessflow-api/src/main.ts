@@ -1,11 +1,15 @@
+import './config/boot-env';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { EnvService } from './config/env.service';
-import { setupSwagger } from './shared/presentation/http/swagger';
+import { JsonConsoleLogger } from './shared/infrastructure/logging/json-console-logger';
+import { hardenApp } from './shared/presentation/http/harden-app';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // Os logs do boot ficam em buffer até sabermos se é produção (JSON) ou não.
+  const app = await NestFactory.create(AppModule, { bufferLogs: true });
   const env = app.get(EnvService);
+  if (env.isProduction()) app.useLogger(new JsonConsoleLogger());
 
   // SIGTERM (ECS) e SIGINT: o readiness passa a 503, espera a drenagem
   // (SHUTDOWN_DRAIN_SECONDS), o servidor para de aceitar conexões e espera as
@@ -13,7 +17,7 @@ async function bootstrap() {
   // nos hooks de ShutdownState e PrismaService.
   app.enableShutdownHooks();
 
-  setupSwagger(app, env);
+  hardenApp(app, env);
 
   await app.listen(env.get('PORT'));
 }

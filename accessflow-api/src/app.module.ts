@@ -6,6 +6,12 @@ import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { formatGraphqlError } from './shared/presentation/graphql/format-graphql-error';
 import { join } from 'node:path';
+import { complexityLimitPlugin } from './shared/presentation/graphql/limits/complexity-limit.plugin';
+import { depthLimitRule } from './shared/presentation/graphql/limits/depth-limit.rule';
+import {
+  GRAPHQL_MAX_COMPLEXITY,
+  GRAPHQL_MAX_DEPTH,
+} from './shared/presentation/graphql/limits/graphql-limits';
 import { APP_FILTER } from '@nestjs/core';
 import { DomainErrorFilter } from './shared/presentation/domain-error.filter';
 import { SecurityDenialFilter } from './shared/presentation/security-denial.filter';
@@ -25,10 +31,14 @@ import { HealthModule } from './shared/infrastructure/health/health.module';
         // Em produção o schema fica só em memória (disco somente leitura).
         // Em desenvolvimento o arquivo continua sendo gerado, porque o
         // codegen do web lê src/graphql/schema.gql.
-        autoSchemaFile:
-          env.get('NODE_ENV') === 'production'
-            ? true
-            : join(process.cwd(), 'src/graphql/schema.gql'),
+        autoSchemaFile: env.isProduction()
+          ? true
+          : join(process.cwd(), 'src/graphql/schema.gql'),
+        // Em produção, sem introspection e sem o playground.
+        introspection: !env.isProduction(),
+        playground: !env.isProduction(),
+        plugins: [complexityLimitPlugin(GRAPHQL_MAX_COMPLEXITY)],
+        validationRules: [depthLimitRule(GRAPHQL_MAX_DEPTH)],
         sortSchema: true,
         context: ({ req }: { req: unknown }) => ({ req }),
         includeStacktraceInErrorResponses: false,
