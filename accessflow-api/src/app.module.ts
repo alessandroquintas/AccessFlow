@@ -1,5 +1,6 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { EnvModule } from './config/env.module';
+import { EnvService } from './config/env.service';
 import { IdentityModule } from './modules/identity/identity.module';
 import { GraphQLModule } from '@nestjs/graphql';
 import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
@@ -19,9 +20,15 @@ import { HealthModule } from './shared/infrastructure/health/health.module';
     GraphQLModule.forRootAsync<ApolloDriverConfig>({
       driver: ApolloDriver,
       imports: [RequestContextModule],
-      inject: [RequestContextPort],
-      useFactory: (requestContext: RequestContextPort) => ({
-        autoSchemaFile: join(process.cwd(), 'src/graphql/schema.gql'),
+      inject: [RequestContextPort, EnvService],
+      useFactory: (requestContext: RequestContextPort, env: EnvService) => ({
+        // Em produção o schema fica só em memória (disco somente leitura).
+        // Em desenvolvimento o arquivo continua sendo gerado, porque o
+        // codegen do web lê src/graphql/schema.gql.
+        autoSchemaFile:
+          env.get('NODE_ENV') === 'production'
+            ? true
+            : join(process.cwd(), 'src/graphql/schema.gql'),
         sortSchema: true,
         context: ({ req }: { req: unknown }) => ({ req }),
         includeStacktraceInErrorResponses: false,
