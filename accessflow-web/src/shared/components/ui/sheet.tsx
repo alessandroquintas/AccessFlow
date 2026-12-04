@@ -1,5 +1,10 @@
 "use client"
 
+/*
+ * Alterado em relação ao gerado pelo shadcn (Fase 12b): o texto `sr-only` do botão de fechar está em português ("Fechar").
+ * Rodar `npx shadcn add sheet` sobrescreve esta mudança.
+ */
+
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"

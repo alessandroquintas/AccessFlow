@@ -1,3 +1,7 @@
+/*
+ * Alterado em relação ao gerado pelo shadcn (Fase 12b): foram acrescentadas as variantes `success`, `warning` e `key`.
+ * Rodar `npx shadcn add badge` sobrescreve esta mudança.
+ */
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"

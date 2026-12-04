@@ -1,3 +1,7 @@
+/*
+ * Alterado em relação ao gerado pelo shadcn (Fase 12b): o `aria-label` está em português ("Carregando").
+ * Rodar `npx shadcn add spinner` sobrescreve esta mudança.
+ */
 import { cn } from "cn"
 import { Loader2Icon } from "lucide-react"
 

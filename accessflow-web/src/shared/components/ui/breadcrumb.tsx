@@ -1,3 +1,7 @@
+/*
+ * Alterado em relação ao gerado pelo shadcn (Fase 12b): os textos de acessibilidade (`aria-label` da trilha e `sr-only` do "Mais") estão em português.
+ * Rodar `npx shadcn add breadcrumb` sobrescreve esta mudança.
+ */
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"

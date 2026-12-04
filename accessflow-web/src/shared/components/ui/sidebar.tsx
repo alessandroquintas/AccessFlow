@@ -1,5 +1,10 @@
 "use client"
 
+/*
+ * Alterado em relação ao gerado pelo shadcn (Fase 12b): os textos de acessibilidade (título e descrição do menu no celular, e o rótulo do botão de esconder o menu) estão em português.
+ * Rodar `npx shadcn add sidebar` sobrescreve esta mudança.
+ */
+
 import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
