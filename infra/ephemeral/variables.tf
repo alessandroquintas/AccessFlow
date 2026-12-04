@@ -80,9 +80,9 @@ variable "web_image_tag" {
 }
 
 variable "migrate_command" {
-  description = "Comando da task de migração (definido na Fase 12a, junto com a imagem da API)."
+  description = "Comando da task de migração: a CLI do Prisma chamada direto pelo node, sem npx."
   type        = list(string)
-  default     = ["npx", "prisma", "migrate", "deploy"]
+  default     = ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
 }
 
 variable "shutdown_drain_seconds" {
