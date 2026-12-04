@@ -1,3 +1,4 @@
+import type { OrganizationWithMembership } from '@/modules/organizations/application/dto/organization-with-membership';
 import {
   afterAll,
   afterEach,
@@ -351,6 +352,77 @@ describe('Casos de uso de organizations com Prisma (integração)', () => {
         include: { role: true },
       });
       expect(membership.role.systemKey).toBe('OWNER');
+    });
+
+    it('limite de 3 organizações como dono: a quarta é recusada e nada é gravado', async () => {
+      await createUser('sub-ana');
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        await createOrganization.execute({
+          cognitoSub: 'sub-ana',
+          name: 'Acme',
+          slug,
+        });
+      }
+
+      await expect(
+        createOrganization.execute({
+          cognitoSub: 'sub-ana',
+          name: 'Acme',
+          slug: 'org-d',
+        }),
+      ).rejects.toMatchObject({ code: 'ORGANIZATION_LIMIT_REACHED' });
+      expect(await prisma.organization.count()).toBe(3);
+    });
+
+    it('só OWNER ativo em organização ativa conta para o limite', async () => {
+      const ana = await createUser('sub-ana');
+      const created: OrganizationWithMembership[] = [];
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        created.push(
+          await createOrganization.execute({
+            cognitoSub: 'sub-ana',
+            name: 'Acme',
+            slug,
+          }),
+        );
+      }
+      // Uma organização desativada libera a vaga; um membership removido também.
+      await prisma.organization.update({
+        where: { id: created[0].organization.id },
+        data: { status: 'INACTIVE' },
+      });
+      expect(await deps.memberships.countOwnedOrganizations(ana.id)).toBe(2);
+
+      await prisma.membership.update({
+        where: { id: created[1].membership.id },
+        data: { status: 'REMOVED' },
+      });
+      expect(await deps.memberships.countOwnedOrganizations(ana.id)).toBe(1);
+    });
+
+    it('prova de concorrência: 6 criações do mesmo usuário ao mesmo tempo, só 3 passam', async () => {
+      await createUser('sub-ana');
+
+      const results = await Promise.allSettled(
+        Array.from({ length: 6 }, (_, i) =>
+          createOrganization.execute({
+            cognitoSub: 'sub-ana',
+            name: 'Acme',
+            slug: `org-${i}`,
+          }),
+        ),
+      );
+
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(3);
+      expect(rejected).toHaveLength(3);
+      for (const r of rejected) {
+        expect(r.reason).toMatchObject({
+          code: 'ORGANIZATION_LIMIT_REACHED',
+        });
+      }
+      expect(await prisma.organization.count()).toBe(3);
+      expect(await prisma.membership.count()).toBe(3);
     });
 
     it('se o membership falhar, a organização e os papéis também são desfeitos', async () => {

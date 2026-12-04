@@ -83,6 +83,26 @@ describe('Organizations (e2e)', () => {
       expect(membership?.role.systemKey).toBe('OWNER');
     });
 
+    it('recusa a quarta organização com CONFLICT e ORGANIZATION_LIMIT_REACHED', async () => {
+      await createUser('ana');
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        const ok = await graphql(CREATE, { name: 'Acme', slug }, 'token-ana');
+        expect(ok.body.errors).toBeUndefined();
+      }
+
+      const res = await graphql(
+        CREATE,
+        { name: 'Acme', slug: 'org-d' },
+        'token-ana',
+      );
+
+      expect(res.body.errors[0].extensions).toEqual({
+        code: 'CONFLICT',
+        reason: 'ORGANIZATION_LIMIT_REACHED',
+      });
+      expect(await prisma.organization.count()).toBe(3);
+    });
+
     it('recusa slug em uso com CONFLICT', async () => {
       await createUser('ana');
       await createUser('bruno');

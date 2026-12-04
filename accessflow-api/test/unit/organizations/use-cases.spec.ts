@@ -1,7 +1,10 @@
+import type { OrganizationWithMembership } from '@/modules/organizations/application/dto/organization-with-membership';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ListMyOrganizationsUseCase } from '@/modules/organizations/application/use-cases/list-my-organizations.use-case';
 import { GetOrganizationUseCase } from '@/modules/organizations/application/use-cases/get-organization.use-case';
 import { OrganizationAccessService } from '@/modules/organizations/application/services/organization-access.service';
+import { Membership } from '@/modules/organizations/domain/entities/membership.entity';
+import { OrganizationLimitReachedError } from '@/modules/organizations/domain/errors/organization-limit-reached.error';
 import { RoleSystemKey } from '@/modules/organizations/domain/entities/role.entity';
 import { SlugAlreadyTakenError } from '@/modules/organizations/domain/errors/slug-already-taken.error';
 import { OrganizationNotFoundError } from '@/modules/organizations/domain/errors/organization-not-found.error';
@@ -57,6 +60,65 @@ describe('Casos de uso de organizations', () => {
       users,
     );
     getOrganization = new GetOrganizationUseCase(users, access);
+  });
+
+  describe('CreateOrganizationUseCase: limite de organizações por dono', () => {
+    const create = (sub: string, slug: string) =>
+      createOrganization.execute({ cognitoSub: sub, name: 'Acme', slug });
+
+    it('permite 3 e recusa a quarta com ORGANIZATION_LIMIT_REACHED', async () => {
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        await create(ANA.sub, slug);
+      }
+
+      await expect(create(ANA.sub, 'org-d')).rejects.toBeInstanceOf(
+        OrganizationLimitReachedError,
+      );
+      expect(organizations.items).toHaveLength(3);
+    });
+
+    it('o limite é por usuário', async () => {
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        await create(ANA.sub, slug);
+      }
+
+      await expect(create(BRUNO.sub, 'org-do-bruno')).resolves.toBeDefined();
+    });
+
+    it('só contam organizações em que é OWNER: MEMBER em outras não pesa', async () => {
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        const { organization } = await create(BRUNO.sub, slug);
+        memberships.items.push(
+          Membership.create({
+            organizationId: organization.id,
+            userId: ANA.id,
+            roleId: roles.systemRole(organization.id, RoleSystemKey.MEMBER).id,
+          }),
+        );
+      }
+
+      await expect(create(ANA.sub, 'org-da-ana')).resolves.toBeDefined();
+    });
+
+    it('sair da organização (ou perder o OWNER) libera uma vaga', async () => {
+      const created: OrganizationWithMembership[] = [];
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        created.push(await create(ANA.sub, slug));
+      }
+      created[0].membership.remove(new Date());
+
+      await expect(create(ANA.sub, 'org-d')).resolves.toBeDefined();
+    });
+
+    it('organização inativa não conta', async () => {
+      const created: OrganizationWithMembership[] = [];
+      for (const slug of ['org-a', 'org-b', 'org-c']) {
+        created.push(await create(ANA.sub, slug));
+      }
+      memberships.inactiveOrganizations.add(created[0].organization.id);
+
+      await expect(create(ANA.sub, 'org-d')).resolves.toBeDefined();
+    });
   });
 
   describe('CreateOrganizationUseCase', () => {
